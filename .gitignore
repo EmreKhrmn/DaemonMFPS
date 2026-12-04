@@ -1,0 +1,27 @@
+# Python bytecode
+__pycache__/
+*.pyc
+*.pyo
+
+# Virtual environments
+venv/
+.venv/
+venv-1/
+.venv-1/
+env/
+ENV/
+env-1/
+ENV-1/
+
+# IDE & OS clutter
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Runtime files, logs, and submission archives
+data/
+downloads/
+client_history.json
+*.zip
+*.rar
