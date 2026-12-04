@@ -1,7 +1,7 @@
 # DaemonMFPS (Modular File Processing Service)
 
-Student Number: <STUDENT_NUMBER>
-Name: <FIRST_NAME> <LAST_NAME>
+Student Number: 2022555035
+Name: Emre Kahraman
 Course: Network Programming - Project 03
 
 DaemonMFPS is my implementation of the Project 03 modular file processing service in Python 3. The main idea is to tie together a few different network protocols we covered in class into one working pipeline: a Flask REST API for controlling jobs, a raw TCP service for binary file transfers, a seperate JSON-RPC worker process that actually crunches the files, and a bonus WebSocket dashboard so you can watch jobs happen live in the browser.
