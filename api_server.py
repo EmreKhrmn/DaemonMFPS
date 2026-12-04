@@ -4,18 +4,21 @@ import socket
 import threading
 import time
 import uuid
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, request, send_from_directory
 
 from file_transfer import start_file_server
 from processors import OPERATIONS, get_operations_list
 from protocol import ProtocolError, recv_json_frame, send_json_frame, validate_filename
+import ws_monitor
 
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_API_PORT = 5000
 DEFAULT_TCP_PORT = 5001
 DEFAULT_RPC_HOST = "127.0.0.1"
 DEFAULT_RPC_PORT = 5002
+DEFAULT_WS_PORT = 5003
 DEFAULT_DATA_DIR = "data"
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 app = Flask(__name__)
 
@@ -42,9 +45,24 @@ def write_log(event, job_id="-", detail=""):
             f.write(line + "\n")
 
 
-#TODO placeholder for websocket monitor later
+def get_job_counts():
+    active = 0
+    completed = 0
+    failed = 0
+    with jobs_lock:
+        for job in jobs.values():
+            st = job["status"]
+            if st in ("WAITING_FOR_UPLOAD", "READY", "PROCESSING"):
+                active += 1
+            elif st == "COMPLETED":
+                completed += 1
+            elif st == "FAILED":
+                failed += 1
+    return {"active": active, "completed": completed, "failed": failed}
+
+
 def notify_monitor(event, job_id="-", detail=""):
-    pass
+    ws_monitor.push_event(event, job_id, detail, get_job_counts())
 
 
 def api_error(code, message, status_code, extra=None):
@@ -115,6 +133,12 @@ def call_rpc_worker(job_id, operation, filename):
     else:
         write_log("JOB_FAILED", job_id, f"code={err_obj['code']} msg={err_obj['message']}")
         notify_monitor("JOB_FAILED", job_id, f"Failed: {err_obj['code']} - {err_obj['message']}")
+
+
+@app.route("/")
+@app.route("/monitor")
+def serve_monitor():
+    return send_from_directory(BASE_DIR, "monitor.html")
 
 
 @app.route("/api/operations", methods=["GET"])
@@ -284,6 +308,7 @@ if __name__ == "__main__":
     parser.add_argument("--tcp-port", action="store", dest="tcp_port", type=int, default=DEFAULT_TCP_PORT)
     parser.add_argument("--rpc-host", action="store", dest="rpc_host", default=DEFAULT_RPC_HOST)
     parser.add_argument("--rpc-port", action="store", dest="rpc_port", type=int, default=DEFAULT_RPC_PORT)
+    parser.add_argument("--ws-port", action="store", dest="ws_port", type=int, default=DEFAULT_WS_PORT)
     parser.add_argument("--data-dir", action="store", dest="data_dir", default=DEFAULT_DATA_DIR)
     given_args = parser.parse_args()
 
@@ -291,6 +316,9 @@ if __name__ == "__main__":
     config["rpc_host"] = given_args.rpc_host
     config["rpc_port"] = given_args.rpc_port
     os.makedirs(os.path.join(config["data_dir"], "jobs"), exist_ok=True)
+
+    # start WebSocket monitor in background thread
+    ws_monitor.start_ws_thread(given_args.host, given_args.ws_port, get_job_counts, write_log)
 
     # start TCP file transfer server in background thread
     tcp_thread = threading.Thread(
@@ -300,5 +328,5 @@ if __name__ == "__main__":
     )
     tcp_thread.start()
 
-    write_log("API_START", "-", f"DaemonMFPS REST API on http://{given_args.host}:{given_args.port} (data_dir={os.path.abspath(config['data_dir'])})")
+    write_log("API_START", "-", f"DaemonMFPS REST API on http://{given_args.host}:{given_args.port} (monitor: http://{given_args.host}:{given_args.port}/monitor)")
     app.run(host=given_args.host, port=given_args.port, threaded=True, use_reloader=False)
